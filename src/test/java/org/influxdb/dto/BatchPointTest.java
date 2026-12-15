@@ -1,6 +1,7 @@
 package org.influxdb.dto;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -8,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -120,5 +122,83 @@ public class BatchPointTest {
       List<Point> returned = b.getPoints();
       assertNotNull(returned);
       assertEquals(2, returned.size());
+    }
+
+    @Test
+    public void emptyTagNamesAndValuesAreIgnored() {
+        Point point = Point.measurement("test").addField("value", 1.0).time(1, TimeUnit.NANOSECONDS).build();
+
+        BatchPoints b = BatchPoints.builder()
+                .tag("my_tag", "")
+                .tag("", "value")
+                .tag("other", "x")
+                .point(point)
+                .build();
+
+        assertThat(b.getTags()).isEqualTo(Collections.singletonMap("other", "x"));
+        assertThat(b.lineProtocol()).isEqualTo("test,other=x value=1.0 1\n");
+    }
+
+    @Test
+    public void emptyTagDoesNotOverrideEarlierTag() {
+        Point point = Point.measurement("test").addField("value", 1.0).time(1, TimeUnit.NANOSECONDS).build();
+
+        BatchPoints b = BatchPoints.builder()
+                .tag("region", "west")
+                .tag("region", "")
+                .point(point)
+                .build();
+
+        assertThat(b.lineProtocol()).isEqualTo("test,region=west value=1.0 1\n");
+    }
+
+    @Test
+    public void emptyTagDoesNotOverridePointTag() {
+        Point point = Point.measurement("test").tag("region", "west")
+                .addField("value", 1.0).time(1, TimeUnit.NANOSECONDS).build();
+
+        BatchPoints b = BatchPoints.builder()
+                .tag("region", "")
+                .point(point)
+                .build();
+
+        assertThat(b.lineProtocol()).isEqualTo("test,region=west value=1.0 1\n");
+    }
+
+    @Test
+    public void nullTagValueCanBeOverwritten() {
+        Point point = Point.measurement("test").addField("value", 1.0).time(1, TimeUnit.NANOSECONDS).build();
+
+        BatchPoints b = BatchPoints.builder()
+                .tag("region", null)
+                .tag("region", "west")
+                .point(point)
+                .build();
+
+        assertThat(b.lineProtocol()).isEqualTo("test,region=west value=1.0 1\n");
+    }
+
+    @Test
+    public void emptyTagsAddedToGetTagsAreNotCopiedToPoints() {
+        BatchPoints b = BatchPoints.builder().tag("keep", "me").build();
+        b.getTags().put("empty_value", "");
+        b.getTags().put("", "empty_name");
+
+        Point point = Point.measurement("test").addField("value", 1.0).time(1, TimeUnit.NANOSECONDS).build();
+        b.point(point);
+
+        assertThat(b.lineProtocol()).isEqualTo("test,keep=me value=1.0 1\n");
+    }
+
+    @Test
+    public void nullTagValueAddedToGetTagsIsCopiedToPoints() {
+        BatchPoints b = BatchPoints.builder().build();
+        b.getTags().put("region", null);
+
+        Point point = Point.measurement("test").addField("value", 1.0).time(1, TimeUnit.NANOSECONDS).build();
+        assertDoesNotThrow(() -> b.point(point));
+
+        assertThat(point.getTags()).containsKey("region");
+        assertThat(point.getTags().get("region")).isNull();
     }
 }

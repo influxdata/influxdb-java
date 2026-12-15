@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
@@ -82,6 +83,9 @@ public class BatchPoints {
 
     /**
      * Add a tag to this set of points.
+     * <p>
+     * Tags with an empty name or an empty value are ignored, as they cannot be
+     * expressed in line protocol. This matches {@link Point.Builder#tag(String, String)}.
      *
      * @param tagName
      *            the tag name
@@ -90,6 +94,9 @@ public class BatchPoints {
      * @return the Builder instance.
      */
     public Builder tag(final String tagName, final String value) {
+      if (isEmpty(tagName) || isEmpty(value)) {
+        return this;
+      }
       this.tags.put(tagName, value);
       return this;
     }
@@ -157,7 +164,7 @@ public class BatchPoints {
       BatchPoints batchPoints = new BatchPoints();
       batchPoints.setDatabase(this.database);
       for (Point point : this.points) {
-        point.getTags().putAll(this.tags);
+        copyTags(this.tags, point.getTags());
       }
       batchPoints.setPoints(this.points);
       batchPoints.setRetentionPolicy(this.retentionPolicy);
@@ -240,9 +247,35 @@ public class BatchPoints {
    * @return this Instance to be able to daisy chain calls.
    */
   public BatchPoints point(final Point point) {
-    point.getTags().putAll(this.tags);
+    copyTags(this.tags, point.getTags());
     this.points.add(point);
     return this;
+  }
+
+  /**
+   * Copy the batch level tags into the tags of a single point.
+   * <p>
+   * Tags with an empty name or an empty value are skipped, as they cannot be expressed
+   * in line protocol. Null names and values are passed on unchanged.
+   *
+   * @param source
+   *            the batch level tags
+   * @param target
+   *            the tags of the point
+   */
+  private static void copyTags(final Map<String, String> source, final Map<String, String> target) {
+    for (Entry<String, String> tag : source.entrySet()) {
+      String tagName = tag.getKey();
+      String value = tag.getValue();
+      if (isEmpty(tagName) || isEmpty(value)) {
+        continue;
+      }
+      target.put(tagName, value);
+    }
+  }
+
+  private static boolean isEmpty(final String value) {
+    return value != null && value.isEmpty();
   }
 
   /**
