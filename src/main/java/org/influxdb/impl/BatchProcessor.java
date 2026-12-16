@@ -375,7 +375,7 @@ public final class BatchProcessor {
               List<String> batchPoints = new ArrayList<String>();
               udpPortToBatchPoints.put(udpPort, batchPoints);
             }
-            udpPortToBatchPoints.get(udpPort).add(point.lineProtocol());
+            udpPortToBatchPoints.get(udpPort).add(point.lineProtocol(getPrecision()));
         }
       }
 
