@@ -227,6 +227,48 @@ public class BatchProcessorTest {
     }
 
     @Test
+    public void testUdpBatchWriteUsesConfiguredPrecision() {
+        InfluxDB mockInfluxDB = mock(InfluxDBImpl.class);
+        BatchProcessor batchProcessor = BatchProcessor.builder(mockInfluxDB).actions(Integer.MAX_VALUE)
+                .interval(1, TimeUnit.NANOSECONDS).precision(TimeUnit.SECONDS).build();
+
+        Point point = Point.measurement("cpu").time(1257894000L, TimeUnit.SECONDS).addField("idle", 90L).build();
+        batchProcessor.put(new BatchProcessor.UdpBatchEntry(point, 8089));
+        batchProcessor.flush();
+
+        verify(mockInfluxDB).write(8089, "cpu idle=90i 1257894000");
+        verifyNoMoreInteractions(mockInfluxDB);
+    }
+
+    @Test
+    public void testUdpBatchWriteConvertsPointPrecisionToConfiguredPrecision() {
+        InfluxDB mockInfluxDB = mock(InfluxDBImpl.class);
+        BatchProcessor batchProcessor = BatchProcessor.builder(mockInfluxDB).actions(Integer.MAX_VALUE)
+                .interval(1, TimeUnit.NANOSECONDS).precision(TimeUnit.MILLISECONDS).build();
+
+        Point point = Point.measurement("cpu").time(1257894000L, TimeUnit.SECONDS).addField("idle", 90L).build();
+        batchProcessor.put(new BatchProcessor.UdpBatchEntry(point, 8089));
+        batchProcessor.flush();
+
+        verify(mockInfluxDB).write(8089, "cpu idle=90i 1257894000000");
+        verifyNoMoreInteractions(mockInfluxDB);
+    }
+
+    @Test
+    public void testUdpBatchWriteDefaultsToNanoseconds() {
+        InfluxDB mockInfluxDB = mock(InfluxDBImpl.class);
+        BatchProcessor batchProcessor = BatchProcessor.builder(mockInfluxDB).actions(Integer.MAX_VALUE)
+                .interval(1, TimeUnit.NANOSECONDS).build();
+
+        Point point = Point.measurement("cpu").time(1257894000L, TimeUnit.SECONDS).addField("idle", 90L).build();
+        batchProcessor.put(new BatchProcessor.UdpBatchEntry(point, 8089));
+        batchProcessor.flush();
+
+        verify(mockInfluxDB).write(8089, "cpu idle=90i 1257894000000000000");
+        verifyNoMoreInteractions(mockInfluxDB);
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     public void randomSupplier() {
       InfluxDB mockInfluxDB = mock(InfluxDBImpl.class);
